@@ -1,36 +1,29 @@
-## This was entirely vibecoded, because I wanted to play around with AI, it was an expirience. Use at your own risk
-
 # Instagram DM Filter
 
-A Node.js server that automatically filters incoming Instagram DMs and Reel shares. It classifies content using the Claude API and takes action based on the classification:
+An experimental Node.js webhook for classifying Instagram messages and shared Reels. I built this project with extensive AI assistance to explore automated moderation and message routing.
 
-- **POKEMON** content -- auto-replies "cool"
-- **GYM** content -- sends a push notification
-- **HATEFUL** content -- sends a random dismissive reply or heart reaction
-- **OTHER** content -- sends a push notification
+**Use a test account.** Live events can send real replies, reactions and notifications. Review the [classification instructions](classifier.js) and [response choices](server.js) before connecting any account.
 
-## Tech Stack
+## How a message moves through the app
 
-- **Node.js 18+** / Express.js
-- **Anthropic Claude API** (claude-haiku-4-5, with prompt caching)
-- **Meta Graph API + Webhooks** (Instagram messaging)
-- **ntfy.sh** (push notifications)
+1. [Express](server.js) verifies Meta webhook requests and reads the first messaging event in an entry. Senders outside the configured list are skipped.
+2. For shared media, [instagram.js](instagram.js) can fetch captions and thumbnails through Meta. [classifier.js](classifier.js) sends message content and available media context to Anthropic.
+3. The handler responds to the classification with a reply, a reaction or an [ntfy notification](notify.js). Notification contents may include message text. Choose a private destination and get consent before processing other people's messages.
 
-## Project Structure
+## Test locally
 
-```
-instagram-dm-filter/
-├── server.js          -- main entry point (Express, webhook handlers)
-├── classifier.js      -- Claude API classification logic
-├── instagram.js       -- Meta Graph API helpers
-├── notify.js          -- ntfy.sh push notification helper
-├── config.js          -- env vars and whitelist
-├── .env               -- secrets (never commit)
-├── .env.example       -- template for .env
-└── package.json
+Use Node.js 22 or 24. Tests mock external services and need local sockets.
+
+```sh
+git clone https://github.com/FirstLight1/dm-filter.git
+cd dm-filter
+npm ci
+npm test
 ```
 
-## Environment Variables
+`npm run test:watch` runs Vitest while editing. Four expectations in [server.test.js](tests/server.test.js) currently differ from the implementation, covering `changes[]` events, unknown senders and the POKEMON and GYM response paths. Verify those decisions before relying on live behavior.
+
+## Environment variables
 
 | Variable | Description |
 |---|---|
@@ -41,32 +34,8 @@ instagram-dm-filter/
 | `NTFY_TOPIC` | Your private ntfy.sh topic name |
 | `WHITELISTED_SENDER_IDS` | Comma-separated Instagram user IDs to monitor |
 
-## Deployment
+## Optional live configuration
 
-1. Clone the repo and run `npm install`
-2. Copy `.env.example` to `.env` and fill in all values
-3. Deploy to Render.com (free tier):
-   - New Web Service -> connect GitHub repo
-   - Build command: `npm install`
-   - Start command: `npm start`
-   - Add all env vars in the Render dashboard
-4. Copy the public Render URL (e.g. `https://ig-filter.onrender.com`)
-5. Go to Meta Developer Console -> your app -> Webhooks
-6. Subscribe to the `messages` field on the Instagram object
-7. Set callback URL to `https://your-app.onrender.com/webhook`
-8. Set verify token to match your `WEBHOOK_VERIFY_TOKEN` env var
-9. To find a sender's Instagram user ID: use Graph API Explorer -> `GET /{username}?fields=id`
-10. Add the ID(s) to `WHITELISTED_SENDER_IDS` in your `.env`
+Copy [.env.example](.env.example) to `.env`, fill in the values and start `npm run dev`. The default port is 3000. Use a test app in Meta's developer dashboard and subscribe to the `messages` field with the HTTPS callback `/webhook` and matching verification token. Keep the sender list empty until you are ready for real actions.
 
-## Local Development
-
-1. Copy `.env.example` to `.env` and fill in your credentials
-2. Run the dev server with file watching:
-   ```
-   npm run dev
-   ```
-3. Use [ngrok](https://ngrok.com) to expose your local server:
-   ```
-   ngrok http 3000
-   ```
-4. Set the ngrok URL as your webhook callback URL in the Meta Developer Console
+For Render deployment review [render.yaml](render.yaml), use `npm ci` and `npm start`, and set secrets through the platform. Keep webhook payloads, logs, access tokens and private notification topics out of issues and sample files.
